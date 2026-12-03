@@ -2,124 +2,526 @@ openapi: 3.0.3
 info:
   title: Static RDF server
   description: |
-    The static RDF serve will serve ontologies to the client based on content-negotiation.
+    The static RDF server publishes ontologies, vocabularies, specifications, guides and
+    other resources. In this description, "ontology" means any such published resource.
 
-    Supports following content-types
-    - text/html,
-    - all standard RDF-serializations
+    Each ontology belongs to a type (for example `specification` or `vocabulary`) and is
+    available at `/{type}/{ontology}`, optionally followed by `/{version}`.
+
+    ## Content negotiation
+
+    The representation of an ontology is chosen from the `Accept` header:
+
+    - `text/html` (default)
+    - `text/turtle`
+    - `application/rdf+xml`
+    - `application/ld+json`
+    - `text/n3`
+
+    The language of the HTML representation is chosen from the `Accept-Language` header
+    (`nb`, `nn` or `en`). If the requested language is not available, the server falls
+    back to Norwegian Bokmål (`nb`).
+
+    ## Static files
+
+    Ontologies can have attached files and images, served as-is (not content-negotiated)
+    from `/{type}/{ontology}/files/{filename}` and `/{type}/{ontology}/images/{filename}`.
+    Supported formats are PDF, PNG, JPEG, DOCX, XLSX, EPUB, XML, XSD and modelling files
+    (EAP, EAPX, UXF). The HTML representation links to these files.
+
+    ## Administration
+
+    Creating, updating and deleting content requires an API key, see the `admin` tag.
   version: "1.0"
   license:
     name: Apache 2.0
     url: "http://www.apache.org/licenses/LICENSE-2.0.html"
 servers:
+  - url: https://data.norge.no
+    description: Production
   - url: https://staging.fellesdatakatalog.digdir.no
-    description: Test server
+    description: Staging
+tags:
+  - name: read
+    description: Read published ontologies, lists and files.
+  - name: admin
+    description: Create, update and delete content. Requires an API key.
 paths:
   /:
     get:
-      description: Get html document describing different types available
+      tags: [read]
+      security: []
+      summary: List types
+      description: Get an HTML document listing the available types.
+      operationId: getTypes
+      parameters:
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
-        200:
-          description: An html document listing types of ontologies
+        "200":
+          description: An HTML document listing the available types.
+          headers:
+            Content-Language:
+              $ref: "#/components/headers/ContentLanguage"
           content:
             text/html:
               schema:
                 type: string
+        "406":
+          $ref: "#/components/responses/NotAcceptable"
   /{type}:
-    parameters:
-      - name: type
-        in: path
-        required: true
-        description: the type of ontology
-        schema:
-          type: string
-        example: examples
-    put:
-      security:
-        - ApiKeyAuth: []
-      description: Create or update a type
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                name:
-                  type: string
-                  description: the name of the type
-      responses:
-        201:
-          description: Ontology did not exist before and it is sucessfully created.
-        204:
-          description: Ontology did exist before and it is sucessfully updated.
     get:
-      description: Get html document describing content of given type
+      tags: [read]
+      security: []
+      summary: List ontologies of a type
+      description: Get an HTML document listing the ontologies of the given type.
+      operationId: getType
+      parameters:
+        - $ref: "#/components/parameters/Type"
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
-        200:
-          description: An html document listing ontologies of given type
+        "200":
+          description: An HTML document listing the ontologies of the given type.
           content:
             text/html:
               schema:
                 type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "406":
+          $ref: "#/components/responses/NotAcceptable"
+    put:
+      tags: [admin]
+      summary: Create a type
+      description: |
+        Create the given type if it does not exist. A type must exist before ontologies
+        can be uploaded to it. Any request body is ignored.
+      operationId: putType
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Type"
+      responses:
+        "201":
+          description: The type did not exist and has been created.
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+        "204":
+          description: The type already exists.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /{type}/{ontology}:
-    parameters:
-      - name: type
-        in: path
-        required: true
-        description: the type of ontology
-        schema:
-          type: string
-        example: examples
-      - name: ontology
-        in: path
-        required: true
-        description: the name of the ontology
-        schema:
-          type: string
-        example: hello-world
+    get:
+      tags: [read]
+      security: []
+      summary: Get an ontology
+      description: |
+        Get a representation of the given ontology. The representation is chosen from the
+        `Accept` and `Accept-Language` headers.
+      operationId: getOntology
+      parameters:
+        - $ref: "#/components/parameters/Type"
+        - $ref: "#/components/parameters/Ontology"
+        - $ref: "#/components/parameters/AcceptLanguage"
+      responses:
+        "200":
+          $ref: "#/components/responses/OntologyRepresentation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "406":
+          $ref: "#/components/responses/NotAcceptable"
     put:
+      tags: [admin]
+      summary: Upload an ontology
+      description: |
+        Upload the files of an ontology. If the ontology exists, it is updated. Otherwise
+        it is created. The type must already exist.
+      operationId: putOntology
       security:
         - ApiKeyAuth: []
-      description: Upload files to server
+      parameters:
+        - $ref: "#/components/parameters/Type"
+        - $ref: "#/components/parameters/Ontology"
       requestBody:
-        content:
-          multipart/form-data:
-            schema:
-              type: object
-              properties:
-                ontology-rdf-file:
-                  type: string
-                  format: binary
-                  description: a file containing the rdf representation of the ontology
-                ontology-html-file:
-                  type: string
-                  format: binary
-                  description: a file containing the html representation of the ontology
+        $ref: "#/components/requestBodies/OntologyUpload"
       responses:
-        201:
-          description: Ontology did not exist before and it is sucessfully created.
-        204:
-          description: Ontology did exist before and it is sucessfully updated.
-    get:
-      description: Get representation of the given ontology
-      responses:
-        200:
-          description: An ontology document of given type
-          content:
-            text/html:
-              schema:
-                type: string
-            text/turtle:
-              schema:
-                type: string
+        "201":
+          description: The ontology did not exist and has been created.
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+        "204":
+          description: The ontology existed and has been updated.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
     delete:
-      description: Delete representations of the given ontology
+      tags: [admin]
+      summary: Delete an ontology
+      description: Delete all representations and files of the given ontology, including all versions.
+      operationId: deleteOntology
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Type"
+        - $ref: "#/components/parameters/Ontology"
       responses:
-        204:
-          description: If the ontology existed, it is deleted.
+        "204":
+          description: The ontology has been deleted.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /{type}/{ontology}/{version}:
+    get:
+      tags: [read]
+      security: []
+      summary: Get a version of an ontology
+      description: |
+        Get a representation of the given version of an ontology. The representation is
+        chosen from the `Accept` and `Accept-Language` headers.
+      operationId: getOntologyVersion
+      parameters:
+        - $ref: "#/components/parameters/Type"
+        - $ref: "#/components/parameters/Ontology"
+        - $ref: "#/components/parameters/Version"
+        - $ref: "#/components/parameters/AcceptLanguage"
+      responses:
+        "200":
+          $ref: "#/components/responses/OntologyRepresentation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "406":
+          $ref: "#/components/responses/NotAcceptable"
+    put:
+      tags: [admin]
+      summary: Upload a version of an ontology
+      description: |
+        Upload the files of a version of an ontology. If the version exists, it is
+        updated. Otherwise it is created. The type must already exist.
+      operationId: putOntologyVersion
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Type"
+        - $ref: "#/components/parameters/Ontology"
+        - $ref: "#/components/parameters/Version"
+      requestBody:
+        $ref: "#/components/requestBodies/OntologyUpload"
+      responses:
+        "201":
+          description: The version did not exist and has been created.
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+        "204":
+          description: The version existed and has been updated.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+    delete:
+      tags: [admin]
+      summary: Delete a version of an ontology
+      description: Delete all representations and files of the given version of an ontology.
+      operationId: deleteOntologyVersion
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Type"
+        - $ref: "#/components/parameters/Ontology"
+        - $ref: "#/components/parameters/Version"
+      responses:
+        "204":
+          description: The version has been deleted.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /{type}/{ontology}/files/{filename}:
+    get:
+      tags: [read]
+      security: []
+      summary: Get an attached file
+      description: Get a file attached to an ontology, such as a PDF version of a specification.
+      operationId: getOntologyFile
+      parameters:
+        - $ref: "#/components/parameters/Type"
+        - $ref: "#/components/parameters/OntologyOfFile"
+        - $ref: "#/components/parameters/Filename"
+      responses:
+        "200":
+          $ref: "#/components/responses/StaticFile"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /{type}/{ontology}/images/{filename}:
+    get:
+      tags: [read]
+      security: []
+      summary: Get an attached image
+      description: Get an image attached to an ontology, such as a logo or a model diagram.
+      operationId: getOntologyImage
+      parameters:
+        - $ref: "#/components/parameters/Type"
+        - $ref: "#/components/parameters/OntologyOfFile"
+        - $ref: "#/components/parameters/ImageFilename"
+      responses:
+        "200":
+          $ref: "#/components/responses/StaticFile"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /{type}/{ontology}/{version}/files/{filename}:
+    get:
+      tags: [read]
+      security: []
+      summary: Get a file attached to a version
+      description: Get a file attached to a version of an ontology.
+      operationId: getOntologyVersionFile
+      parameters:
+        - $ref: "#/components/parameters/Type"
+        - $ref: "#/components/parameters/OntologyOfFile"
+        - $ref: "#/components/parameters/Version"
+        - $ref: "#/components/parameters/Filename"
+      responses:
+        "200":
+          $ref: "#/components/responses/StaticFile"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /{type}/{ontology}/{version}/images/{filename}:
+    get:
+      tags: [read]
+      security: []
+      summary: Get an image attached to a version
+      description: Get an image attached to a version of an ontology.
+      operationId: getOntologyVersionImage
+      parameters:
+        - $ref: "#/components/parameters/Type"
+        - $ref: "#/components/parameters/OntologyOfFile"
+        - $ref: "#/components/parameters/Version"
+        - $ref: "#/components/parameters/ImageFilename"
+      responses:
+        "200":
+          $ref: "#/components/responses/StaticFile"
+        "404":
+          $ref: "#/components/responses/NotFound"
 components:
   securitySchemes:
     ApiKeyAuth:
       type: apiKey
       in: header
       name: X-API-KEY
+      description: |
+        API key for administrative operations. A missing or wrong key gives
+        `403 Forbidden`.
+  parameters:
+    Type:
+      name: type
+      in: path
+      required: true
+      description: |
+        The type of ontology. The types available in production are:
+
+        - `examples`: examples
+        - `guide`: guides
+        - `licence`: licences
+        - `showroom`: showroom
+        - `specification`: specifications
+        - `vocabulary`: vocabularies
+
+        How the value is used depends on the operation:
+
+        - **Read operations (GET)**: the type must exist. An unknown type gives
+          `404 Not Found`. Use one of the types listed above.
+        - **Create a type (`PUT /{type}`)**: any valid path segment can be used, so a new
+          type is created if it does not exist.
+        - **Upload or delete an ontology (PUT and DELETE on `/{type}/{ontology}`)**: the
+          type must already exist. Uploading to an unknown type gives `404 Not Found`.
+        - **Attached files and images**: the type of the ontology the file belongs to.
+      schema:
+        type: string
+      examples:
+        vocabulary:
+          summary: Vocabulary
+          value: vocabulary
+        specification:
+          summary: Specification (has attached files and images)
+          value: specification
+    Ontology:
+      name: ontology
+      in: path
+      required: true
+      description: The name of the ontology.
+      schema:
+        type: string
+      example: audience-type
+    OntologyOfFile:
+      name: ontology
+      in: path
+      required: true
+      description: The name of the ontology.
+      schema:
+        type: string
+      example: dcat-ap-no
+    Version:
+      name: version
+      in: path
+      required: true
+      description: The version of the ontology.
+      schema:
+        type: string
+      example: "1.0"
+    Filename:
+      name: filename
+      in: path
+      required: true
+      description: The name of the attached file.
+      schema:
+        type: string
+      example: dcat-ap-no.pdf
+    ImageFilename:
+      name: filename
+      in: path
+      required: true
+      description: The name of the attached image.
+      schema:
+        type: string
+      example: Digdir.png
+    AcceptLanguage:
+      name: Accept-Language
+      in: header
+      required: false
+      description: |
+        Preferred language of the HTML representation. If the requested language is not
+        available, Norwegian Bokmål (`nb`) is returned.
+      schema:
+        type: string
+        enum: [nb, nb-NO, nn, nn-NO, en, en-GB]
+        default: nb
+  headers:
+    ContentLanguage:
+      description: The language of the returned representation.
+      schema:
+        type: string
+        enum: [nb, nb-NO, nn, nn-NO, en, en-GB]
+    Location:
+      description: Relative path to the created resource.
+      schema:
+        type: string
+  requestBodies:
+    OntologyUpload:
+      required: true
+      description: |
+        A multipart request where each part is a file. Part names can be chosen freely.
+
+        Each part must have a `Content-Type` header with one of these values:
+
+        - RDF: `text/turtle`, `application/rdf+xml`, `application/ld+json`, `text/n3`.
+          The content must be valid RDF. RDF in any serialization is stored as Turtle.
+        - HTML: `text/html`. The part must also have a `Content-Language` header
+          (`nb`, `nn` or `en`). Relative links to `files/` and `images/` are rewritten.
+        - Static files: `application/pdf`, `image/png`, `image/jpeg`,
+          `application/vnd.openxmlformats-officedocument.wordprocessingml.document`,
+          `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`,
+          `application/epub+zip`, `text/xml`, `application/octet-stream`.
+
+        The filename can include one subfolder, for example `files/dcat-ap-no.pdf` or
+        `images/logo.png`. Supported file extensions are `ttl`, `html`, `png`, `pdf`,
+        `eap`, `xsd`, `jpg`, `docx`, `eapx`, `epub`, `uxf`, `xml` and `xlsx`.
+      content:
+        multipart/form-data:
+          schema:
+            type: object
+            additionalProperties:
+              type: string
+              format: binary
+            example:
+              ontology-rdf-file: hello-world.ttl
+              ontology-html-file: hello-world-en.html
+  responses:
+    OntologyRepresentation:
+      description: A representation of the ontology in the negotiated format.
+      headers:
+        Content-Language:
+          $ref: "#/components/headers/ContentLanguage"
+      content:
+        text/html:
+          schema:
+            type: string
+        text/turtle:
+          schema:
+            type: string
+        application/rdf+xml:
+          schema:
+            type: string
+        application/ld+json:
+          schema:
+            type: object
+        text/n3:
+          schema:
+            type: string
+    StaticFile:
+      description: The file, served as-is.
+      content:
+        application/pdf:
+          schema:
+            type: string
+            format: binary
+        image/png:
+          schema:
+            type: string
+            format: binary
+        image/jpeg:
+          schema:
+            type: string
+            format: binary
+        application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+          schema:
+            type: string
+            format: binary
+        application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+          schema:
+            type: string
+            format: binary
+        application/epub+zip:
+          schema:
+            type: string
+            format: binary
+        text/xml:
+          schema:
+            type: string
+        application/octet-stream:
+          schema:
+            description: Modelling files and other formats, such as EAP, EAPX, XSD and UXF.
+            type: string
+            format: binary
+    BadRequest:
+      description: The request is not valid, for example an invalid path, file or missing header.
+    Forbidden:
+      description: The API key is missing or wrong.
+    NotFound:
+      description: The type, ontology, version or file does not exist.
+    NotAcceptable:
+      description: None of the requested content types or languages are available.
+    UnsupportedMediaType:
+      description: The content type of an uploaded part is not supported.
