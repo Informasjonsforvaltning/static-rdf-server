@@ -1,6 +1,8 @@
 """Module for util functions."""
 
+import hmac
 import logging
+import os
 from typing import Any, List, Optional, Tuple
 
 from content_negotiation import (
@@ -18,6 +20,16 @@ from static_rdf_server.utils.config import (
     SUPPORTED_CONTENT_TYPES,
     SUPPORTED_EXTENSIONS,
 )
+
+
+def valid_api_key(api_key: Optional[str]) -> bool:
+    """Compare api_key with the API_KEY environment variable in constant time."""
+    expected = os.getenv("API_KEY")
+    if not api_key or not expected:
+        return False
+    return hmac.compare_digest(
+        api_key.encode("utf-8", "surrogateescape"), expected.encode()
+    )
 
 
 class ContentTypeNotSupportedException(Exception):

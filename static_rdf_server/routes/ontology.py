@@ -15,6 +15,7 @@ from static_rdf_server.utils import (
     decide_content_and_extension,
     NotValidFileContentException,
     rewrite_links,
+    valid_api_key,
     valid_content_type,
     valid_file_content,
     valid_file_extension,
@@ -34,7 +35,7 @@ async def put_ontology(request: web.Request) -> web.Response:  # noqa: C901
     data_root = request.app["DATA_ROOT"]
     static_root = request.app["STATIC_ROOT"]
     api_key = request.headers.get("X-API-KEY", None)
-    if not api_key or os.getenv("API_KEY", None) != api_key:
+    if not valid_api_key(api_key):
         raise web.HTTPForbidden()
 
     ontology_type = request.match_info["ontology_type"]
@@ -309,7 +310,7 @@ async def get_ontology(request: web.Request) -> web.Response:  # noqa: C901
 async def delete_ontology(request: web.Request) -> web.Response:
     """Return default response."""
     api_key = request.headers.get("X-API-KEY", None)
-    if not api_key or os.getenv("API_KEY", None) != api_key:
+    if not valid_api_key(api_key):
         raise web.HTTPForbidden()
 
     data_root = request.app["DATA_ROOT"]
