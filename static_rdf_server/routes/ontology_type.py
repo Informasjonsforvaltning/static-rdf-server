@@ -15,7 +15,7 @@ from content_negotiation import (
 )
 from multidict import MultiDict
 
-from static_rdf_server.utils import valid_filepath
+from static_rdf_server.utils import valid_api_key, valid_filepath
 
 SUPPORTED_CONTENT_TYPES = ["text/html"]
 SUPPORTED_LANGUAGES = ["nb", "nn", "en"]
@@ -25,7 +25,7 @@ async def put_ontology_type(request: web.Request) -> web.Response:
     """Process and store type."""
     data_root = request.app["DATA_ROOT"]
     api_key = request.headers.get("X-API-KEY", None)
-    if not api_key or os.getenv("API_KEY", None) != api_key:
+    if not valid_api_key(api_key):
         raise web.HTTPForbidden()
 
     ontology_type = request.match_info["ontology_type"]
